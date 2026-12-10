@@ -13,6 +13,10 @@
 - [fiber](fiber.md)
 - [http](http.md)
 
+### Config
+
+- [Set app config with env variables and json file](config.md)
+
 ### Mail
 
 - [Email System Reference](email-system-reference/README.md)

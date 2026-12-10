@@ -297,4 +297,74 @@ func SetTicketsBeforeUpdate() {
 
 ```
 
+## Handlers
 
+You can define handlers in a function
+
+```go
+func main() {
+	pb := pocketbase.New()
+
+	// initialize the configuration
+	app = &config.AppConfig{}
+
+	// set the log level and output
+	setLogs(app)
+
+	// set the application instance
+	app.PB = pb
+
+	// set the database repository
+	database.SetRepo(app)
+
+	// loosely check if it was executed using "go run"
+	isGoRun := strings.Contains(os.Args[0], "tmp")
+
+	app.Log.Info("Automigrate", "isGoRun", isGoRun)
+
+	migratecmd.MustRegister(pb, pb.RootCmd, migratecmd.Config{
+		// enable auto creation of migration files when making collection changes in the Admin UI
+		// (the isGoRun check is to enable it only during development)
+		Automigrate: isGoRun,
+	})
+
+    // define custom handlers
+	addHandlers(pb)
+
+	// serves static files from the provided public dir (if exists)
+	pb.OnBeforeServe().Add(func(e *core.ServeEvent) error {
+		// enabling indexFallback to serve the Angular app
+		e.Router.GET("/*", apis.StaticDirectoryHandler(os.DirFS("./site"), true))
+		return nil
+	})
+
+	if err := pb.Start(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// addHandlers adds custom handlers to the echo server
+func addHandlers(pb *pocketbase.PocketBase) {
+	pb.OnBeforeServe().Add(func(e *core.ServeEvent) error {
+		// products handlers
+		e.Router.POST("/api/v1/products/import", handlers.ImportProductsHandler)
+		return nil
+	})
+}
+```
+
+
+```go
+package handlers
+
+import "github.com/labstack/echo/v5"
+
+// ImportProductsHandler is a handler that imports products from a file
+// /api/v1/products/import
+func ImportProductsHandler(c echo.Context) error {
+
+	return c.JSON(200, map[string]string{
+		"message": "Import products",
+	})
+}
+```
