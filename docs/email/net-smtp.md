@@ -21,6 +21,7 @@ package main
 
 import (
     "net/smtp"
+    "strings"
 )
 
 func main() {
@@ -32,11 +33,15 @@ func main() {
     // Set up email headers and content
     from := "user@example.com"
     to := []string{"recipient@example.com"}
-    subject := "Subject: Hello from Go\n"
-    body := "This is a test email sent from Go."
+    // Headers end with a blank line (CRLF CRLF); everything after it is the body.
+    headers := "From: " + from + "\r\n" +
+        "To: " + strings.Join(to, ", ") + "\r\n" +
+        "Subject: Hello from Go\r\n" +
+        "\r\n"
+    body := "This is a test email sent from Go.\r\n"
 
     // Send the email
-    err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(subject+body))
+    err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(headers+body))
     if err != nil {
         panic(err)
     }
@@ -44,9 +49,16 @@ func main() {
 ```
 
 In this example, we first set up the SMTP connection by specifying the SMTP
-server hostname, port number, and authentication credentials. We then set up
-the email headers and content by specifying the sender, recipient, subject, and
-body. Finally, we use the `smtp.SendMail` function to send the email.
+server hostname, port number, and authentication credentials. We then build the
+message: headers, a blank line, then the body. Finally, we use the
+`smtp.SendMail` function to send the email. `SendMail` upgrades the connection
+with STARTTLS when the server offers it (port 587); for implicit TLS (port 465)
+dial with `tls.Dial` and use `smtp.NewClient` instead.
+
+{: .note }
+The `to` slice is the SMTP *envelope*: who actually receives the message. The
+`To:` header is only what recipients see. That is how BCC works: an address in
+the envelope but not in any header.
 
 ## Sending to Multiple Recipients
 
@@ -55,17 +67,18 @@ to the to parameter of the smtp.SendMail function:
 
 ```go
 to := []string{"recipient1@example.com", "recipient2@example.com", "recipient3@example.com"}
-err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(subject+body))
+err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(headers+body))
 ```
 
-Avoid FRC-5321 Errors
+Trim the addresses first: a stray space makes the server reject the `RCPT TO`
+command (RFC 5321 doesn't allow whitespace in addresses).
 
 ```go
 to := []string{" recipient1@example.com ", "recipient2@example.com", " recipient3@example.com "}
 for i, addr := range to {
     to[i] = strings.TrimSpace(addr)
 }
-err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(subject+body))
+err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(headers+body))
 ```
 
 ## Formatting the Email Body
@@ -76,11 +89,18 @@ content. To send an HTML email, include the appropriate `Content-Type` header in
 the email headers:
 
 ```go
-subject := "Subject: Hello from Go\n"
+subject := "Hello from Go"
 body := "<html><body><h1>This is an HTML email sent from Go.</h1></body></html>"
-headers := fmt.Sprintf("From: %s\r\nTo: %s\r\nContent-Type: text/html\r\nSubject: %s\r\n\r\n", from, strings.Join(to, ","), subject)
+headers := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=\"UTF-8\"\r\n\r\n",
+    from, strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", subject))
 err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, []byte(headers+body))
 ```
+
+Headers must be ASCII. `mime.QEncoding.Encode` turns a subject like
+`Tu contraseña` into `=?utf-8?q?Tu_contrase=C3=B1a?=` and leaves plain ASCII
+untouched. For a display name with accents in `From:`, build the header with
+`(&mail.Address{Name: "Peña", Address: from}).String()` from `net/mail`, which
+encodes it for you.
 
 If rendering an html template:
 
@@ -103,20 +123,20 @@ if err != nil {
 }
 
 from := "user@example.com"
-fromHeader := fmt.Sprintf("From: Example User <%s>\n", from)
+fromHeader := fmt.Sprintf("From: Example User <%s>\r\n", from)
 to := []string{"recipient@example.com"}
 for i, addr := range to {
     // clear whitespaces from to's list
     to[i] = strings.TrimSpace(addr)
 }
-toHeader := fmt.Sprintf("To: %s\n", strings.Join(to, ","))
+toHeader := fmt.Sprintf("To: %s\r\n", strings.Join(to, ", "))
 subject := "Hello from go"
-subjectHeader := "Subject: " + subject + "\n"
-mime := "MIME-version: 1.0;\nContent-Type: text/html; charset=\"UTF-8\";\n\n"
-msg := []byte(fromHeader + toHeader + subject + mime + body.String())
+subjectHeader := "Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n"
+mimeHeader := "MIME-Version: 1.0\r\nContent-Type: text/html; charset=\"UTF-8\"\r\n\r\n"
+msg := []byte(fromHeader + toHeader + subjectHeader + mimeHeader + body.String())
 
 // Send the email
-err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, msg)
+err = smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, msg)
 if err != nil {
     app.ErrorLog.Println("Error sending email:", err)
     return err
@@ -126,9 +146,15 @@ if err != nil {
 
 ## Email Attachments
 
-In order to send an email with attachments, you need to create a MIME multipart
-message. Here's an example code that shows how to send an email with a PDF file
+In order to send an email with attachments, you need to create a MIME
+`multipart/mixed` message: the first part is the body, the next parts are the
+files. Here's an example code that shows how to send an email with a PDF file
 as an attachment:
+
+{: .warning }
+Don't use `multipart.Writer.FormDataContentType()` for email. It returns
+`multipart/form-data`, which is for HTTP uploads, and many mail clients will not
+display it. Write `multipart/mixed` yourself with `Boundary()`.
 
 ```go
 // Set up SMTP connection
@@ -153,11 +179,11 @@ toAddresses := strings.Split(m.To, ",")
 for i, address := range toAddresses {
     toAddresses[i] = strings.TrimSpace(address)
 }
-toHeader := fmt.Sprintf("To: %s\r\n", m.To)
-// Email Subject
-subject := "Subject: " + m.Subject + "\r\n"
-// Set mime header
-mimeHeader := "MIME-version: 1.0;\r\nContent-Type: " + multipartWriter.FormDataContentType() + "\r\n\r\n"
+toHeader := fmt.Sprintf("To: %s\r\n", strings.Join(toAddresses, ", "))
+// Email Subject (encoded: headers must be ASCII)
+subject := "Subject: " + mime.QEncoding.Encode("utf-8", m.Subject) + "\r\n"
+// Set mime header: multipart/mixed, with the writer's boundary
+mimeHeader := "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"" + multipartWriter.Boundary() + "\"\r\n\r\n"
 // Concatenate to create mail headers
 headers := fromHeader + toHeader + subject + mimeHeader
 
@@ -167,13 +193,15 @@ emailBuffer.WriteString(headers)
 // Create a new part for the html body
 htmlPart, err := multipartWriter.CreatePart(
     textproto.MIMEHeader{
-        "Content-Type":        []string{"text/html; charset=UTF-8"},
-        "Content-Disposition": {"inline"},
+        "Content-Type":              {"text/html; charset=UTF-8"},
+        "Content-Transfer-Encoding": {"quoted-printable"},
     })
 if err != nil {
     app.ErrorLog.Println("Error creating html part:", err)
     return err
 }
+// SMTP lines may not exceed 998 characters; quoted-printable wraps them.
+htmlWriter := quotedprintable.NewWriter(htmlPart)
 
 // Register the custom template function before parsing the template
 tmpl := template.New(fmt.Sprintf("%s.html", m.TemplateName)).Funcs(template.FuncMap{
@@ -188,15 +216,19 @@ if err != nil {
 }
 
 // Render the template with the given data
-err = tmpl.Execute(htmlPart, m.TemplateCtx)
+err = tmpl.Execute(htmlWriter, m.TemplateCtx)
 if err != nil {
     app.ErrorLog.Println("Error executing template:", err)
+    return err
+}
+if err := htmlWriter.Close(); err != nil {
     return err
 }
 
 // Check if there's an attachment and add it to the email
 if *m.Attachment != "" {
-    // Decode the base64 encoded attachment
+    // The attachment arrives base64 encoded: check that it decodes, then
+    // send it re-encoded in 76-character lines, as the part header declares.
     attachmentData, err := base64.StdEncoding.DecodeString(*m.Attachment)
     if err != nil {
         app.ErrorLog.Println("Error decoding attachment:", err)
@@ -215,16 +247,17 @@ if *m.Attachment != "" {
         return err
     }
 
-    // Copy the attachment to the email
-    attachmentBuffer := bytes.NewReader(attachmentData)
-    _, err = io.Copy(attachmentPart, attachmentBuffer)
-    if err != nil {
-        app.ErrorLog.Println("Error copying attachment to email:", err)
-        return err
+    // Write the attachment as base64, never as raw bytes, and only into its
+    // part: anything written to emailBuffer directly lands outside the MIME
+    // structure and corrupts the message.
+    encoded := base64.StdEncoding.EncodeToString(attachmentData)
+    for len(encoded) > 76 {
+        if _, err := io.WriteString(attachmentPart, encoded[:76]+"\r\n"); err != nil {
+            return err
+        }
+        encoded = encoded[76:]
     }
-    // add the attachment to the email
-    _, err = emailBuffer.Write(attachmentData)
-    if err != nil {
+    if _, err := io.WriteString(attachmentPart, encoded+"\r\n"); err != nil {
         app.ErrorLog.Println("Error writing attachment to email:", err)
         return err
     }
@@ -245,3 +278,15 @@ if err != nil {
 }
 
 ```
+
+Imports used above: `bytes`, `encoding/base64`, `fmt`, `html/template`, `io`,
+`mime`, `mime/multipart`, `mime/quotedprintable`, `net/smtp`, `net/textproto`,
+`strings`.
+
+## Going further
+
+For a plain-text alternative, inline images (`cid:` logos) and one shared layout
+for every transactional email, see
+[One Layout, Many Emails](content-struct-emails.html). For the full production
+setup (queue, retries, providers), see the
+[Email System Reference](system-reference/).
