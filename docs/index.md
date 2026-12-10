@@ -1,87 +1,36 @@
-# Go
+---
+title: Home
+layout: home
+nav_order: 1
+description: "Practical Go development notes."
+permalink: /
+---
 
-[go-intersect lib](https://github.com/juliangruber/go-intersect/blob/master/intersect.go)
+# Go Dev Notes
+{: .fs-9 }
 
-## Vim-Go
+Practical notes, snippets and reference guides collected while building Go services.
+{: .fs-6 .fw-300 }
 
-- [Vim-go](vimgo.md)
-- [Vim tips](vimtips.md)
-- [Vim Slices](slices.md)
+[Language basics](basics/){: .btn .btn-primary .fs-5 .mb-4 .mb-md-0 .mr-2 }
+[View on GitHub](https://github.com/juparave/golang){: .btn .fs-5 .mb-4 .mb-md-0 }
 
-### Web servers
+---
 
-- [fiber](fiber.md)
-- [http](http.md)
+## What's inside
 
-### Config
+| Section | Highlights |
+| :--- | :--- |
+| [Language Basics](basics/) | [Snippets](basics/snippets.md), [time & dates](basics/dates.md), [slices & maps](basics/slices.md), [config](basics/config.md), [HTML templates](basics/html-templates.md), [testing](basics/testing.md) |
+| [Web Services](web/) | [HTTP service best practices](web/http-services-best-practices.md), [HTTP client](web/http-client.md), [Fiber](web/fiber.md) |
+| [Databases](databases/) | [PocketBase](databases/pocketbase.md), [PocketBase v0.23+ migration](databases/pocketbase-v023-migration.md), [GORM](databases/gorm.md) |
+| [Email](email/) | [net/smtp basics](email/net-smtp.md), [production email system reference](email/system-reference/README.md) |
+| [Libraries](libraries/) | [Stripe subscriptions](libraries/stripe.md), [Excelize](libraries/excelize.md) |
+| [Editor & Tooling](tooling/) | [Vim for Go](tooling/vim-go.md), [Neovim LSP](tooling/neovim-lsp.md), [Vim tips](tooling/vim-tips.md) |
+| [Notebooks](notebooks.md) | Jupyter notebooks (Go kernel) with runnable experiments |
 
-- [Set app config with env variables and json file](config.md)
+## External references
 
-### Mail
-
-- [Email System Reference](email-system-reference/README.md)
-- [net/smtp](net_smtp.md)
-
-### Tests
-
-[Tests](tests.md)
-
-### Templates
-
-[Practical Go Lessons. Chap32 Templates](https://www.practical-go-lessons.com/chap-32-templates)
-
-- [html Templates](html_templates.md)
-
-### Databases
-
-[gorm](gorm.md)
-[pocketbase](pocketbase.md)
-
-### Strings
-
-[Go strings handling overview](https://yourbasic.org/golang/string-functions-reference-cheat-sheet/)
-
-### Dates
-
-[Dates](dates.md)
-
-### Enums
-
-[Using Enums (and Enum Types) in Golang](https://www.sohamkamani.com/golang/enums/)
-
-### JSON
-
-Print struct in json format
-
-```go
-var lead models.Lead
-jsonData, err := json.MarshalIndent(lead, "", "    ")
-if err != nil {
-    return err
-}
-fmt.Println(string(jsonData))
-```
-
-### Constants
-
-Use CamelCase to name constants, use capital letter to export outside package
-
-```go
-const (
-	AuthURL      = "https://api.someservice.com/api/v1/auth"
-	DialURL      = "https://api.someservice.com/api/v1/calls/dial"
-    /// These constants should be stored in environment variables
-	clientID     = "CLIENTSTRING"
-	clientSecret = "CLIENTSECRET"
-)
-```
-
-### Excelize
-
-Handle `xlsx` files with [Excelize](https://xuri.me/excelize/en/)
-
-### Stripe
-
-Simple `stripe` guide to handle subscription, in work [tips](stripe.md)
-
-- [Styling](styles.md)
+- [Effective Go](https://go.dev/doc/effective_go) and the [Go release notes](https://go.dev/doc/devel/release)
+- [Practical Go Lessons](https://www.practical-go-lessons.com/)
+- [Go by Example](https://gobyexample.com/)

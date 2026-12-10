@@ -1,2 +1,0 @@
-# Go Lang development notes
-
